@@ -137,18 +137,147 @@
     z-index: 10;
   }
   .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+  /* 地貌会诊助手 */
+  .consult { padding: 14px 18px 0; }
+  .consult-head {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .consult-head h2 {
+    font-size: 16px; margin: 0; font-weight: 600;
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  }
+  .consult-head .consult-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .consult-head .spacer { flex: 1; }
+  .consult-chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px; margin-bottom: 14px;
+  }
+  .chip {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px;
+  }
+  .chip .chip-k { color: var(--muted); font-size: 11.5px; }
+  .chip .chip-v { font-size: 17px; font-weight: 600; margin-top: 2px; }
+  .chip .chip-v small { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .chip.good .chip-v { color: var(--good); }
+  .chip.warn .chip-v { color: var(--warn); }
+  .chip.bad .chip-v { color: var(--bad); }
+  .consult-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+    gap: 14px; align-items: start;
+  }
+  .ranking-row {
+    display: grid;
+    grid-template-columns: 34px 74px minmax(80px, 1fr) 64px 56px;
+    align-items: center; gap: 8px;
+    padding: 3px 4px; border-bottom: 1px solid var(--line);
+    font-size: 12px;
+  }
+  .ranking-row:last-child { border-bottom: none; }
+  .ranking-row .rk { color: var(--muted); text-align: right; }
+  .ranking-row.top .rk { color: var(--accent); font-weight: 700; }
+  .ranking-row .rgid { font-weight: 600; }
+  .ranking-row.top .rgid { color: #9cc2ff; }
+  .ranking-bar {
+    height: 14px; background: var(--panel2); border-radius: 7px; overflow: hidden;
+  }
+  .ranking-bar i {
+    display: block; height: 100%; border-radius: 7px;
+    background: linear-gradient(90deg, #3562b8, #5b9dff);
+  }
+  .ranking-row.novel .ranking-bar i {
+    background: linear-gradient(90deg, #8a3b46, #e06c75);
+  }
+  .ranking-row .rp { text-align: right; font-variant-numeric: tabular-nums; }
+  .ranking-row .rc { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .offline-seat {
+    border: 1px solid #96474f; background: #2a1d22;
+    border-radius: 10px; padding: 12px;
+  }
+  .offline-seat .seat-title { font-weight: 700; color: #f0a3aa; margin-bottom: 6px; }
+  .offline-seat .kv { font-size: 12.5px; }
+  .region-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .region-tag {
+    background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 6px; padding: 1px 8px; font-size: 11.5px; color: var(--text);
+  }
+  .consult-table-wrap { max-height: 420px; }
+  #consult-table th, #consult-table td { text-align: left; }
+  #consult-table th.num, #consult-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #consult-table .case-id { font-weight: 600; color: #9cc2ff; white-space: nowrap; }
+  #consult-table .bands { color: var(--muted); font-size: 11.5px; }
+  .status-pill {
+    display: inline-block; padding: 2px 9px; border-radius: 999px;
+    font-size: 11.5px; border: 1px solid var(--line); white-space: nowrap;
+  }
+  .status-pill.pushed { color: var(--warn); border-color: var(--warn); }
+  .status-pill.accepted { color: var(--accent); border-color: var(--accent); }
+  .status-pill.review_scheduled { color: var(--good); border-color: var(--good); }
+  .review-meta { font-size: 11.5px; color: var(--muted); }
+  .consult-table button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+  .consult-note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  @media (max-width: 1100px) {
+    .consult-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
 <header>
   <h1>多船联合分类控制台</h1>
-  <span class="sub">高斯朴素贝叶斯 · 充分统计量联邦聚合 · 湖格 600×600</span>
+  <span class="sub">高斯朴素贝叶斯 · 充分统计量联邦聚合 · 主控制台 600×600 · 地貌会诊场景 800×1000</span>
   <div class="spacer"></div>
   <button id="btn-step" class="primary">推进一步</button>
   <button id="btn-rotate">模拟轮流空席一步</button>
   <button id="btn-restore" class="good">全部恢复补传</button>
   <button id="btn-reset" class="danger">重置</button>
 </header>
+
+<section class="consult" id="consult-section" aria-label="地貌会诊助手">
+  <div class="consult-head">
+    <h2>地貌会诊助手
+      <span class="consult-sub">尚未定性区域中确有观测证据的候选 · 名额按地貌模型对有效湖格算出的未知类概率分配 · 专家接受后才约实物复核</span>
+    </h2>
+    <div class="spacer"></div>
+    <span class="badge" id="consult-route">筛选路线：--</span>
+    <button id="btn-consult-push" class="primary">重新梳理并推给专家</button>
+    <button id="btn-consult-reset">重置会诊流程</button>
+  </div>
+
+  <div class="consult-chips" id="consult-chips"></div>
+
+  <div class="consult-grid">
+    <div class="card">
+      <h2>28 个封样区域 · 未知地貌概率排序（红条 = 首批 12 案候选，按概率分配会诊名额）</h2>
+      <div id="consult-ranking"></div>
+      <div class="consult-note">概率由 5 类已知地貌 GNB + 弥散“未知新地貌”分量对 560,000 个有效湖格逐格打分后按区域平均；与逐带单独预测最大偏差 ≤ 0.0003，首批顺序完全一致。</div>
+    </div>
+    <div class="card">
+      <h2>测船掉线空区 · 离线空区整席批推（独立于未知地貌排序）</h2>
+      <div id="consult-offline"></div>
+      <div class="consult-note">离线造成的空白不是未知地貌：全部 45,000 个无观测格点打包为唯一一整席专案 CONS-OFFLINE-01，绝不进入未知地貌申请。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>首批 12 份地貌会诊案 · 同一封样区域被多条重复测带扫过只开一案</h2>
+    <div class="table-wrap consult-table-wrap">
+      <table id="consult-table">
+        <thead>
+          <tr>
+            <th>#</th><th>会诊案</th><th>封样区域</th>
+            <th class="num">未知概率</th><th class="num">有效湖格</th>
+            <th>观测测带 / 船只</th><th>流程状态</th><th>专家 / 复核单</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
 
 <div class="layout">
   <div>
@@ -195,5 +324,6 @@
 </div>
 <div id="toast"></div>
 <script src="app.js"></script>
+<script src="consult.js"></script>
 </body>
 </html>

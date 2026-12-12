@@ -3,12 +3,18 @@
 import base64
 import gzip
 import json
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 import numpy as np
 
+from .consult import (
+    ConsultAssistant,
+    ConsultLake,
+    ConsultWorkflowError,
+)
 from .engine import Simulation
 from .lake import Lake
 from .parallel import WorkerPool
@@ -34,12 +40,16 @@ PALETTE = np.array(
 
 class Session:
     def __init__(self, n_workers=4):
+        self.n_workers = n_workers
         self.lake = Lake()
         self.pool = WorkerPool(self.lake, n_workers=n_workers)
         self.sim = Simulation(self.lake, self.pool)
         self.ref_stats = self.sim.centralized_stats()
         self.ref_proba = self.sim.predict_grid(self.ref_stats)
         self.ref_scores = self.sim.region_class_scores(self.ref_proba)
+        # 地貌会诊助手懒加载（80 万格场景构建约百毫秒，首次打开会诊面板时才建）。
+        self._consult = None
+        self._consult_lock = threading.Lock()
 
     def frame_gap(self, frame):
         diff = np.abs(frame["region_scores"] - self.ref_scores)
@@ -120,8 +130,62 @@ class Session:
     def reset(self):
         self.sim = Simulation(self.lake, self.pool)
 
+    # -- 地貌会诊助手 -------------------------------------------------------
+
+    def get_consult(self) -> ConsultAssistant:
+        """惰性构建会诊场景与助手，并预热一次“四核筛选 vs 逐带独推”对拍。"""
+        if self._consult is None:
+            with self._consult_lock:
+                if self._consult is None:
+                    assistant = ConsultAssistant(
+                        ConsultLake(),
+                        workers=self.n_workers,
+                        backend="threads",
+                        auto_build=True,
+                    )
+                    assistant.compare_with_standalone()
+                    self._consult = assistant
+        return self._consult
+
+    def consult_state_payload(self):
+        assistant = self.get_consult()
+        with self._consult_lock:
+            return assistant.state_dict()
+
+    def consult_action(self, action, body):
+        """执行会诊流程动作并返回最新状态载荷。
+
+        动作：push（重新梳理批推）/ accept（专家接受）/
+        schedule（接受后约实物复核）/ reset（清空流程重新推送）。
+        """
+        assistant = self.get_consult()
+        with self._consult_lock:
+            if action == "push":
+                assistant.push_to_experts()
+            elif action == "reset":
+                assistant.reset_workflow()
+            elif action == "accept":
+                assistant.accept_case(
+                    str(body.get("case_id") or ""),
+                    expert=str(body.get("expert") or "值班地貌专家"),
+                    note=body.get("note"),
+                )
+            elif action == "schedule":
+                assistant.schedule_field_review(
+                    str(body.get("case_id") or ""),
+                    scheduled_at=body.get("scheduled_at"),
+                    reviewer=str(body.get("reviewer") or "地貌实物复核组"),
+                    site=body.get("site"),
+                )
+            else:
+                raise ConsultWorkflowError(f"未知会诊动作：{action}")
+            return assistant.state_dict()
+
     def close(self):
         self.pool.close()
+        if self._consult is not None:
+            self._consult.close()
+            self._consult = None
 
 
 def make_handler(session):
@@ -133,7 +197,9 @@ def make_handler(session):
 
         def _send(self, obj, status=200):
             raw = gzip.compress(
-                json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                json.dumps(
+                    obj, ensure_ascii=False, default=str
+                ).encode("utf-8"),
                 compresslevel=4,
             )
             self.send_response(status)
@@ -148,6 +214,8 @@ def make_handler(session):
             try:
                 if path == "/api/state":
                     return self._send(session.state_payload())
+                if path == "/api/consult/state":
+                    return self._send(session.consult_state_payload())
                 if path.startswith("/api/map"):
                     qs = urlparse(self.path).query
                     idx = int(dict(p.split("=") for p in qs.split("&"))["frame"])
@@ -192,6 +260,14 @@ def make_handler(session):
                         int(body["boat"]), bool(body["online"])
                     )
                     return self._send({"message": msg, **session.state_payload()})
+                elif path in (
+                    "/api/consult/push",
+                    "/api/consult/accept",
+                    "/api/consult/schedule",
+                    "/api/consult/reset",
+                ):
+                    action = path.rsplit("/", 1)[-1]
+                    return self._send(session.consult_action(action, body))
                 else:
                     self.send_error(404)
                     return
