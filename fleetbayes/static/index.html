@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>多船联合分类控制台</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #181f2e;
+    --panel2: #1f2839;
+    --line: #2a3550;
+    --text: #dde4f0;
+    --muted: #8896ad;
+    --accent: #5b9dff;
+    --good: #4caf7d;
+    --warn: #e0a34e;
+    --bad: #e06c75;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  button {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 7px 14px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: #2851a0; border-color: #3562b8; }
+  button.danger { background: #7a3740; border-color: #96474f; }
+  button.good { background: #2e6b4d; border-color: #3b8561; }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(560px, 1fr) 430px;
+    gap: 14px;
+    padding: 14px 18px;
+    align-items: start;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .card h2 {
+    font-size: 13px;
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: .5px;
+  }
+  .boats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .boat {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 10px;
+    text-align: center;
+  }
+  .boat.offline { border-color: var(--bad); background: #2a1d22; }
+  .dot {
+    display: inline-block;
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    margin-right: 5px;
+    background: var(--good);
+  }
+  .offline .dot { background: var(--bad); }
+  .boat .name { font-weight: 600; margin-bottom: 6px; }
+  .boat .meta { font-size: 12px; color: var(--muted); margin: 3px 0 8px; }
+  .boat button { width: 100%; padding: 6px 0; }
+  .map-wrap { display: flex; justify-content: center; }
+  canvas#lake {
+    width: 100%;
+    max-width: 660px;
+    aspect-ratio: 1 / 1;
+    image-rendering: pixelated;
+    border-radius: 6px;
+    background: #000;
+  }
+  .modes { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .modes button.active { background: #2851a0; border-color: var(--accent); }
+  .timeline { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .timeline input[type=range] { flex: 1; accent-color: var(--accent); }
+  .badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+  }
+  .badge.good { color: var(--good); border-color: var(--good); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .events {
+    margin: 0; padding: 0; list-style: none;
+    max-height: 150px; overflow: auto;
+    font-size: 12.5px;
+  }
+  .events li { padding: 4px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .events li:last-child { border: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  .table-wrap { max-height: 260px; overflow: auto; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; }
+  .kv .k { color: var(--muted); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  #toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: #22304a; border: 1px solid var(--accent);
+    padding: 9px 18px; border-radius: 8px; display: none; font-size: 13px;
+    z-index: 10;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>多船联合分类控制台</h1>
+  <span class="sub">高斯朴素贝叶斯 · 充分统计量联邦聚合 · 湖格 600×600</span>
+  <div class="spacer"></div>
+  <button id="btn-step" class="primary">推进一步</button>
+  <button id="btn-rotate">模拟轮流空席一步</button>
+  <button id="btn-restore" class="good">全部恢复补传</button>
+  <button id="btn-reset" class="danger">重置</button>
+</header>
+
+<div class="layout">
+  <div>
+    <div class="card">
+      <h2>船只状态（手动清空本轮样本 = 空席掉线，本地保留数据）</h2>
+      <div class="boats" id="boats"></div>
+    </div>
+    <div class="card">
+      <h2>湖图预测</h2>
+      <div class="map-wrap"><canvas id="lake" width="600" height="600"></canvas></div>
+      <div class="modes">
+        <button data-mode="pred" class="active">类别预测</button>
+        <button data-mode="entropy">预测熵（不确定性）</button>
+        <button data-mode="changed">与上轮变化</button>
+        <button data-mode="gap">留出区得分差</button>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="hint">半透明区域为 18 个留出区，不参与训练，仅用于核对得分。</div>
+      <div class="timeline">
+        <button id="btn-prev">◀</button>
+        <input type="range" id="frame-slider" min="0" max="0" value="0" />
+        <button id="btn-next">▶</button>
+        <span class="badge" id="frame-label">帧 0 / 0</span>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>当前帧概览</h2>
+      <div class="kv" id="overview"></div>
+    </div>
+    <div class="card">
+      <h2>本轮事件</h2>
+      <ul class="events" id="events"></ul>
+    </div>
+    <div class="card">
+      <h2>18 个留出区 · 各类别平均得分（当前 vs 集中参考）</h2>
+      <div class="table-wrap">
+        <table id="region-table"><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
